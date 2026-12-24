@@ -26,7 +26,7 @@ The repository includes a [`render.yaml`](./render.yaml) blueprint file that con
    ```
 2. Go to your [Render Dashboard](https://dashboard.render.com).
 3. Click **"New +"** in the top navigation bar and select **"Blueprint"**.
-4. Connect your GitHub repository: `Hari564-tech/KOVRAVAS`.
+4. Connect your GitHub repository: `Hari564-tech/pandavs`.
 5. Render will detect `render.yaml` and display the `rvit-teamhub` web service.
 6. Fill in the secret environment variables (or verify the pre-configured ones):
    - `DATABASE_URL`: Your Supabase PostgreSQL transaction/session pooler connection string.
@@ -44,7 +44,7 @@ The repository includes a [`render.yaml`](./render.yaml) blueprint file that con
 If you prefer to configure the service manually through Render's web interface:
 
 1. In Render Dashboard, click **"New +"** -> **"Web Service"**.
-2. Connect `https://github.com/Hari564-tech/KOVRAVAS.git`.
+2. Connect `https://github.com/Hari564-tech/pandavs.git`.
 3. Configure the settings:
    - **Name**: `rvit-teamhub`
    - **Region**: Oregon (US West) or Frankfurt / Singapore (choose nearest to your database)
@@ -66,7 +66,7 @@ If you prefer to configure the service manually through Render's web interface:
    | `NODE_VERSION` | `22.12.0` | Node.js runtime version |
    | `NITRO_PRESET` | `node-server` | Builds standalone Node.js server |
    | `DATABASE_URL` | `postgresql://postgres:password@host:5432/postgres` | Supabase Postgres URL |
-   | `SUPABASE_URL` | `https://zvcebipompkisahakzpw.supabase.co` | Supabase project endpoint |
+   | `SUPABASE_URL` | `https://<your-project-ref>.supabase.co` | Supabase project endpoint |
    | `SUPABASE_SERVICE_ROLE_KEY` | `sb_secret_...` | Supabase Service Role Key |
    | `RESEND_API_KEY` | `re_...` | Resend API key for notification emails |
    | `BETTER_AUTH_SECRET` | `generate-a-random-32-char-string` | Used for cookie session encryption |
@@ -81,7 +81,7 @@ If you prefer to configure the service manually through Render's web interface:
 The repository includes a production multi-stage [`Dockerfile`](./Dockerfile) using lightweight Node 22 Alpine:
 
 1. In Render Dashboard, click **"New +"** -> **"Web Service"**.
-2. Connect `https://github.com/Hari564-tech/KOVRAVAS.git`.
+2. Connect `https://github.com/Hari564-tech/pandavs.git`.
 3. Select **"Docker"** as the Environment / Runtime.
 4. Render will automatically detect the `Dockerfile` at the repository root.
 5. Add the environment variables listed in Method 2.

@@ -3,6 +3,16 @@ import { ProjectRepository } from "@/server/repositories/project.repo";
 import { NotificationRepository } from "@/server/repositories/notification.repo";
 import { ActivityRepository } from "@/server/repositories/activity.repo";
 import { AuditRepository } from "@/server/repositories/audit.repo";
+import { UserRepository } from "@/server/repositories/user.repo";
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 import { EmailService } from "@/server/email/resend";
 import { RealtimeService } from "@/server/realtime/supabase-realtime.ts";
 import { getAuthContext, requireProjectAccess, requireCanReviewReport, requireCanEditReport } from "@/server/policies/rbac";
@@ -221,11 +231,16 @@ export const ReportService = {
       metadataJson: { status: data.status, feedback: data.feedback },
     });
 
-    // Transactional email dispatch
+    // Transactional email dispatch (resolve author's real email & escape user-provided HTML)
+    const authorProfile = await UserRepository.findById(report.authorId);
+    const recipientEmail = authorProfile?.email || `${report.authorId}@rvit.ac.in`;
+    const safeDate = escapeHtml(String(report.date));
+    const safeStatus = escapeHtml(String(data.status));
+    const safeFeedback = escapeHtml(data.feedback || "None");
     await EmailService.sendTransactionalEmail({
-      to: `${report.authorId}@rvit.ac.in`,
+      to: recipientEmail,
       subject: `TeamHub Report Review: ${data.status.toUpperCase()}`,
-      html: `<p>Your daily report for <strong>${report.date}</strong> was <strong>${data.status}</strong>.</p><p>Feedback: ${data.feedback || "None"}</p>`,
+      html: `<p>Your daily report for <strong>${safeDate}</strong> was <strong>${safeStatus}</strong>.</p><p>Feedback: ${safeFeedback}</p>`,
     });
 
     // Realtime notification broadcast

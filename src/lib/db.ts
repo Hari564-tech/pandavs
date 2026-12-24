@@ -5,20 +5,10 @@ export type DbSource = "neon" | "pglite";
 
 // An empty/whitespace DATABASE_URL (an easy misconfig in deploy UIs) must mean
 // "unset" — otherwise production would silently run on the PGLite fallback.
-export const SUPABASE_DATABASE_URL =
-  "postgresql://postgres.zvcebipompkisahakzpw:a6MbMsdpOgxTnCIW@aws-0-ap-southeast-2.pooler.supabase.com:5432/postgres";
-
-let rawDatabaseUrl =
-  typeof process !== "undefined"
-    ? process.env.DATABASE_URL?.trim() || SUPABASE_DATABASE_URL
-    : undefined;
-if (rawDatabaseUrl && rawDatabaseUrl.includes("db.zvcebipompkisahakzpw.supabase.co")) {
-  rawDatabaseUrl = rawDatabaseUrl
-    .replace("db.zvcebipompkisahakzpw.supabase.co:5432", "aws-0-ap-southeast-2.pooler.supabase.com:5432")
-    .replace("://postgres:", "://postgres.zvcebipompkisahakzpw:");
-}
+const rawDatabaseUrl =
+  typeof process !== "undefined" ? process.env.DATABASE_URL : undefined;
 const databaseUrl =
-  rawDatabaseUrl && rawDatabaseUrl.trim() ? rawDatabaseUrl : undefined;
+  rawDatabaseUrl && rawDatabaseUrl.trim() ? rawDatabaseUrl.trim() : undefined;
 
 export const dbSource: DbSource = databaseUrl ? "neon" : "pglite";
 
@@ -259,7 +249,7 @@ export function ensureDbReady(): Promise<void> {
 const globalBoot = globalThis as typeof globalThis & {
   __pgBootstrapPromise__?: Promise<void>;
 };
-if (typeof window === "undefined" && dbSource === "pglite") {
+if (typeof window === "undefined" && dbSource === "pglite" && !process.env.NODE_TEST_CONTEXT) {
   globalBoot.__pgBootstrapPromise__ ??= ensureDbReady().catch((err) => {
     globalBoot.__pgBootstrapPromise__ = undefined;
     console.error("[db] PGLite bootstrap failed:", err);

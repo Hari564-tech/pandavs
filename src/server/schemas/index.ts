@@ -9,7 +9,19 @@ export const ReportStatusSchema = z.enum(["draft", "submitted", "approved", "rev
 export const DocKindSchema = z.enum(["prd", "trd", "arch", "spec", "other"]);
 export const NotifKindSchema = z.enum(["alert", "review", "mention", "system"]);
 
-// Profile / Team schemas
+const httpUrlSchema = z
+  .string()
+  .url("Must be a valid URL")
+  .refine((u) => /^https?:\/\//i.test(u), "URL must start with http:// or https://");
+
+const avatarUrlSchema = z
+  .string()
+  .refine(
+    (u) =>
+      /^https?:\/\/.+/i.test(u) ||
+      /^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+$/i.test(u),
+    "Must be a valid http(s) or image data URL",
+  );
 export const UpdateProfileRoleSchema = z.object({
   userId: z.string().min(1),
   role: RoleSchema,
@@ -39,10 +51,10 @@ export const UpdateProfileSchema = z.object({
     .optional()
     .or(z.literal(""))
     .nullable(),
-  portfolio_url: z.string().url("Must be a valid URL").optional().or(z.literal("")).nullable(),
+  portfolio_url: httpUrlSchema.optional().or(z.literal("")).nullable(),
   location: z.string().max(100).optional().nullable(),
   presence: PresenceSchema.optional(),
-  avatar_url: z.string().url("Must be a valid URL").optional().or(z.literal("")).nullable(),
+  avatar_url: avatarUrlSchema.optional().or(z.literal("")).nullable(),
 });
 
 export const PresignAvatarSchema = z.object({
@@ -89,7 +101,7 @@ export const CreateProjectSchema = z.object({
   targetNote: z.string().default(""),
   abstract: z.string().max(2000).default(""),
   repoUrl: z.string().max(255).default(""),
-  previewUrl: z.string().url().optional().or(z.literal("")),
+  previewUrl: httpUrlSchema.optional().or(z.literal("")),
   cycle: z.string().default("Sprint 01"),
   stack: z.array(z.object({ name: z.string(), note: z.string() })).default([]),
 });
@@ -135,7 +147,7 @@ export const SubmitDailyReportSchema = z.object({
   next: z.string().max(5000).default(""),
   blockers: z.string().max(2000).default(""),
   progress: z.number().int().min(0).max(100).default(0),
-  prUrl: z.string().url("Invalid PR URL").optional().or(z.literal("")),
+  prUrl: httpUrlSchema.optional().or(z.literal("")),
   attachment: z.string().max(255).optional(),
   taskCodes: z.array(z.string()).default([]),
 });
@@ -147,7 +159,7 @@ export const UpdateDailyReportSchema = z.object({
   next: z.string().max(5000).optional(),
   blockers: z.string().max(2000).optional(),
   progress: z.number().int().min(0).max(100).optional(),
-  prUrl: z.string().url("Invalid PR URL").optional().or(z.literal("")),
+  prUrl: httpUrlSchema.optional().or(z.literal("")),
   attachment: z.string().max(255).optional(),
   taskCodes: z.array(z.string()).optional(),
 });
@@ -164,7 +176,7 @@ export const ReviewReportSchema = z.object({
   feedback: z.string().max(2000).default(""),
 });
 
-const DANGEROUS_EXTENSIONS = /\.(exe|bat|cmd|sh|bin|dll|so|msi|vbs|ps1)$/i;
+const DANGEROUS_EXTENSIONS = /\.(exe|bat|cmd|sh|bin|dll|so|msi|vbs|ps1|html|htm|js|mjs|cjs)$/i;
 
 // Document schemas
 export const PresignUploadSchema = z.object({

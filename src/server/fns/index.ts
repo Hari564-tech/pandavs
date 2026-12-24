@@ -20,9 +20,11 @@ export const getMeFn = createServerFn({ method: "GET" })
     return UserService.getMe(context.userId);
   });
 
-export const listTeamFn = createServerFn({ method: "GET" }).handler(async () => {
-  return UserService.listTeam();
-});
+export const listTeamFn = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async () => {
+    return UserService.listTeam();
+  });
 
 export const updateUserRoleFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -124,14 +126,17 @@ export const updateUserSettingsFn = createServerFn({ method: "POST" })
   });
 
 // Projects
-export const listProjectsFn = createServerFn({ method: "GET" }).handler(async () => {
-  return ProjectService.listProjects();
-});
+export const listProjectsFn = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async () => {
+    return ProjectService.listProjects();
+  });
 
 export const getProjectDetailFn = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
   .validator((projectId: string) => projectId)
-  .handler(async ({ data }) => {
-    return ProjectService.getProject(data);
+  .handler(async ({ data, context }) => {
+    return ProjectService.getProject(data, context.userId);
   });
 
 export const createProjectFn = createServerFn({ method: "POST" })
@@ -209,6 +214,7 @@ export const removeProjectMemberFn = createServerFn({ method: "POST" })
 
 // Tasks
 export const listTasksFn = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
   .validator(
     (filter?: {
       projectId?: string;
@@ -256,6 +262,7 @@ export const toggleSubtaskFn = createServerFn({ method: "POST" })
 
 // Reports & Reviews
 export const listReportsFn = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
   .validator(
     (filter?: {
       authorId?: string;
@@ -326,9 +333,10 @@ export const reviewReportFn = createServerFn({ method: "POST" })
 
 // Documents & Files
 export const listDocumentsFn = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
   .validator((projectId?: string) => projectId)
-  .handler(async ({ data }) => {
-    return DocumentService.listDocuments(data);
+  .handler(async ({ data, context }) => {
+    return DocumentService.listDocuments(data, context.userId);
   });
 
 export const presignUploadFn = createServerFn({ method: "POST" })
@@ -394,9 +402,10 @@ export const listChannelsFn = createServerFn({ method: "GET" })
   });
 
 export const listMessagesFn = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
   .validator((channelId: string) => channelId)
-  .handler(async ({ data }) => {
-    return ChatService.listMessages(data);
+  .handler(async ({ data, context }) => {
+    return ChatService.listMessages(data, context.userId);
   });
 
 export const sendMessageFn = createServerFn({ method: "POST" })
@@ -422,6 +431,7 @@ export const clearMessagesFn = createServerFn({ method: "POST" })
 
 // Calendar
 export const listCalendarEventsFn = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
   .validator((monthPrefix?: string) => monthPrefix)
   .handler(async ({ data }) => {
     return CalendarService.listEvents(data);
@@ -472,9 +482,11 @@ export const sendReminderFn = createServerFn({ method: "POST" })
   });
 
 // Analytics & Admin
-export const getDashboardAnalyticsFn = createServerFn({ method: "GET" }).handler(async () => {
-  return AnalyticsService.getDashboardAnalytics();
-});
+export const getDashboardAnalyticsFn = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async () => {
+    return AnalyticsService.getDashboardAnalytics();
+  });
 
 export const listAuditLogsFn = createServerFn({ method: "GET" })
   .middleware([authMiddleware])

@@ -1,4 +1,4 @@
-import { getDb } from "@/server/db/kysely";
+import { getDb } from "../db/kysely.ts";
 
 export const ChatRepository = {
   async listChannels(userId?: string) {

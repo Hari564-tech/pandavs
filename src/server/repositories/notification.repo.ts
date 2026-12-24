@@ -1,5 +1,5 @@
-import { getDb } from "@/server/db/kysely";
-import type { NotifKindType } from "@/server/db/types";
+import { getDb } from "../db/kysely.ts";
+import type { NotifKindType } from "../db/types.ts";
 
 export const NotificationRepository = {
   async listForUser(userId: string) {

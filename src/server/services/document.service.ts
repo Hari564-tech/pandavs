@@ -7,7 +7,24 @@ import { NotFoundError } from "@/server/errors";
 import { PresignUploadSchema, CompleteDocumentUploadSchema } from "@/server/schemas";
 
 export const DocumentService = {
-  async listDocuments(projectId?: string) {
+  async listDocuments(projectId?: string, callerUserId?: string) {
+    if (callerUserId) {
+      const ctx = await getAuthContext(callerUserId);
+      if (projectId) {
+        await requireProjectAccess(ctx, projectId);
+      } else if (ctx.role === "member") {
+        const allDocs = await DocumentRepository.list();
+        const { getDb } = await import("@/server/db/kysely");
+        const db = getDb();
+        const memberships = await db
+          .selectFrom("project_members")
+          .select(["project_id"])
+          .where("user_id", "=", callerUserId)
+          .execute();
+        const allowed = new Set(memberships.map((m) => m.project_id));
+        return allDocs.filter((d) => allowed.has(d.projectId));
+      }
+    }
     return DocumentRepository.list(projectId);
   },
 

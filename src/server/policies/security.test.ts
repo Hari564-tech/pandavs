@@ -459,3 +459,65 @@ test("Database - Daily report submission idempotency and direct storage", async 
   assert.equal(Number(matching[0].hours), 7.5, "Expected updated hours to persist");
   assert.equal(matching[0].status, "submitted", "Report status should be submitted directly without approval needed");
 });
+
+test("Security - Malicious SVG scripts and event handlers are rejected on upload", async () => {
+  const { StorageService } = await import("../storage/supabase-storage.ts");
+  const { ValidationError } = await import("../errors/index.ts");
+
+  const xssSvg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', "utf-8");
+  await assert.rejects(
+    async () => {
+      await StorageService.uploadAvatarDirect({
+        userId: "member-sec",
+        buffer: xssSvg,
+        mimeType: "image/svg+xml",
+        filename: "evil.svg",
+      });
+    },
+    (err: unknown) => err instanceof ValidationError,
+  );
+
+  const onloadSvg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>', "utf-8");
+  await assert.rejects(
+    async () => {
+      await StorageService.uploadDocumentDirect({
+        projectId: "proj-test",
+        buffer: onloadSvg,
+        mimeType: "image/svg+xml",
+        filename: "onload.svg",
+      });
+    },
+    (err: unknown) => err instanceof ValidationError,
+  );
+});
+
+test("Security - Cross-project chat channel isolation rejects non-member access", async () => {
+  const { ChatService } = await import("../services/chat.service.ts");
+  const db = getDb();
+
+  await db
+    .insertInto("channels")
+    .values({
+      id: "proj-test",
+      project_id: "proj-test",
+      name: "proj-test",
+      topic: "Private project channel",
+    })
+    .onConflict((oc) => oc.column("id").doUpdateSet({ project_id: "proj-test" }))
+    .execute();
+
+  // member-sec is NOT a member of proj-test -> reading & sending must fail
+  await assert.rejects(
+    async () => {
+      await ChatService.listMessages("proj-test", "member-sec");
+    },
+    (err: unknown) => err instanceof ForbiddenError,
+  );
+
+  await assert.rejects(
+    async () => {
+      await ChatService.sendMessage("member-sec", { channelId: "proj-test", body: "Unauthorized peek" });
+    },
+    (err: unknown) => err instanceof ForbiddenError,
+  );
+});

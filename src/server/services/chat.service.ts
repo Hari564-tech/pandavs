@@ -1,24 +1,67 @@
-import { ChatRepository } from "@/server/repositories/chat.repo";
-import { RealtimeService } from "@/server/realtime/supabase-realtime";
-import { NotificationRepository } from "@/server/repositories/notification.repo";
-import { UserRepository } from "@/server/repositories/user.repo";
-import { AuditRepository } from "@/server/repositories/audit.repo";
-import { ActivityRepository } from "@/server/repositories/activity.repo";
-import { getDb } from "@/server/db/kysely";
-import { getAuthContext, requireRole } from "@/server/policies/rbac";
-import { SendChatMessageSchema } from "@/server/schemas";
+import { ChatRepository } from "../repositories/chat.repo.ts";
+import { RealtimeService } from "../realtime/supabase-realtime.ts";
+import { NotificationRepository } from "../repositories/notification.repo.ts";
+import { UserRepository } from "../repositories/user.repo.ts";
+import { AuditRepository } from "../repositories/audit.repo.ts";
+import { ActivityRepository } from "../repositories/activity.repo.ts";
+import { getDb } from "../db/kysely.ts";
+import { getAuthContext, requireProjectAccess, requireRole } from "../policies/rbac.ts";
+import { SendChatMessageSchema } from "../schemas/index.ts";
+
+async function assertChannelAccess(callerUserId: string, channelId: string) {
+  const db = getDb();
+  const channel = await db
+    .selectFrom("channels")
+    .select(["id", "name", "project_id"])
+    .where("id", "=", channelId)
+    .executeTakeFirst();
+
+  if (channel?.project_id) {
+    const ctx = await getAuthContext(callerUserId);
+    await requireProjectAccess(ctx, channel.project_id);
+  }
+  return channel;
+}
 
 export const ChatService = {
   async listChannels(callerUserId?: string) {
-    return ChatRepository.listChannels(callerUserId);
+    const channels = await ChatRepository.listChannels(callerUserId);
+    if (!callerUserId) return channels;
+
+    const ctx = await getAuthContext(callerUserId);
+    if (ctx.role === "super_admin" || ctx.role === "faculty" || ctx.role === "lead") {
+      return channels;
+    }
+
+    const db = getDb();
+    const channelRows = await db
+      .selectFrom("channels")
+      .select(["id", "project_id"])
+      .execute();
+    const memberships = await db
+      .selectFrom("project_members")
+      .select(["project_id"])
+      .where("user_id", "=", callerUserId)
+      .execute();
+    const allowedProjects = new Set(memberships.map((m) => m.project_id));
+    const channelProjectMap = new Map(channelRows.map((c) => [c.id, c.project_id]));
+
+    return channels.filter((ch) => {
+      const projectId = channelProjectMap.get(ch.id);
+      return !projectId || allowedProjects.has(projectId);
+    });
   },
 
-  async listMessages(channelId: string) {
+  async listMessages(channelId: string, callerUserId?: string) {
+    if (callerUserId) {
+      await assertChannelAccess(callerUserId, channelId);
+    }
     return ChatRepository.listMessages(channelId);
   },
 
   async sendMessage(callerUserId: string, rawInput: unknown) {
     const data = SendChatMessageSchema.parse(rawInput);
+    const channel = await assertChannelAccess(callerUserId, data.channelId);
     const msgId = `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
     const message = await ChatRepository.createMessage({
@@ -35,21 +78,34 @@ export const ChatService = {
       payload: message,
     });
 
-    // Send in-app notification to recipients for the topbar bell bar
+    // Send in-app notification to authorized recipients for the topbar bell bar
     try {
       const author = await UserRepository.findById(callerUserId);
       const authorName = author?.name || "Team Member";
-
-      const db = getDb();
-      const channel = await db
-        .selectFrom("channels")
-        .select(["id", "name", "project_id"])
-        .where("id", "=", data.channelId)
-        .executeTakeFirst();
       const channelName = channel?.name || data.channelId;
 
       const allUsers = await UserRepository.listAll();
-      const recipients = allUsers.filter((u) => u.user_id !== callerUserId);
+      let allowedRecipientIds: Set<string> | null = null;
+      if (channel?.project_id) {
+        const db = getDb();
+        const projectMembers = await db
+          .selectFrom("project_members")
+          .select(["user_id"])
+          .where("project_id", "=", channel.project_id)
+          .execute();
+        allowedRecipientIds = new Set(projectMembers.map((m) => m.user_id));
+        for (const u of allUsers) {
+          if (u.role === "super_admin" || u.role === "faculty" || u.role === "lead") {
+            allowedRecipientIds.add(u.user_id);
+          }
+        }
+      }
+
+      const recipients = allUsers.filter(
+        (u) =>
+          u.user_id !== callerUserId &&
+          (!allowedRecipientIds || allowedRecipientIds.has(u.user_id)),
+      );
 
       for (const r of recipients) {
         await NotificationRepository.create({
@@ -69,6 +125,7 @@ export const ChatService = {
   },
 
   async markRead(callerUserId: string, channelId: string) {
+    await assertChannelAccess(callerUserId, channelId);
     return ChatRepository.markRead(channelId, callerUserId);
   },
 

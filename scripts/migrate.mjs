@@ -18,15 +18,7 @@ import { dirname, join } from "node:path";
 import pg from "pg";
 import { pendingMigrations } from "./migration-plan.mjs";
 
-let rawDbUrl =
-  process.env.DATABASE_URL ||
-  "postgresql://postgres.zvcebipompkisahakzpw:a6MbMsdpOgxTnCIW@aws-0-ap-southeast-2.pooler.supabase.com:5432/postgres";
-if (rawDbUrl && rawDbUrl.includes("db.zvcebipompkisahakzpw.supabase.co")) {
-  rawDbUrl = rawDbUrl
-    .replace("db.zvcebipompkisahakzpw.supabase.co:5432", "aws-0-ap-southeast-2.pooler.supabase.com:5432")
-    .replace("://postgres:", "://postgres.zvcebipompkisahakzpw:");
-}
-const databaseUrl = rawDbUrl;
+const databaseUrl = process.env.DATABASE_URL?.trim();
 if (!databaseUrl) {
   console.log(
     "[migrate] DATABASE_URL not set — skipping (the PGLite fallback migrates itself).",

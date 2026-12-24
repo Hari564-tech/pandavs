@@ -225,3 +225,31 @@ test("Schema - DailyReportQuerySchema validation", () => {
     DailyReportQuerySchema.parse({ date: "invalid-date" });
   });
 });
+
+test("Schema - Blocks javascript: and data:text/html XSS URLs in profile and report links", () => {
+  assert.throws(() => {
+    UpdateProfileSchema.parse({ portfolio_url: "javascript:alert(1)" });
+  });
+
+  assert.throws(() => {
+    UpdateProfileSchema.parse({ avatar_url: "javascript:alert(1)" });
+  });
+
+  assert.throws(() => {
+    SubmitDailyReportSchema.parse({
+      projectId: "team-portal",
+      date: "2026-09-16",
+      hours: 4,
+      completed: "Valid work description here",
+      progress: 50,
+      prUrl: "javascript:alert(document.cookie)",
+    });
+  });
+
+  // Legitimate image data URL for local fallback avatars succeeds
+  assert.doesNotThrow(() => {
+    UpdateProfileSchema.parse({
+      avatar_url: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    });
+  });
+});

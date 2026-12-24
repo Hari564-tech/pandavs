@@ -8,17 +8,8 @@ const globalDbRef = globalThis as typeof globalThis & {
   __kyselyDbInstance__?: Kysely<Database>;
 };
 
-export const SUPABASE_DATABASE_URL =
-  "postgresql://postgres.zvcebipompkisahakzpw:a6MbMsdpOgxTnCIW@aws-0-ap-southeast-2.pooler.supabase.com:5432/postgres";
-
 export function getDb(): Kysely<Database> {
-  let databaseUrl = process.env.DATABASE_URL?.trim() || SUPABASE_DATABASE_URL;
-  if (databaseUrl.includes("db.zvcebipompkisahakzpw.supabase.co")) {
-    databaseUrl = databaseUrl
-      .replace("db.zvcebipompkisahakzpw.supabase.co:5432", "aws-0-ap-southeast-2.pooler.supabase.com:5432")
-      .replace("://postgres:", "://postgres.zvcebipompkisahakzpw:");
-  }
-
+  const databaseUrl = process.env.DATABASE_URL?.trim() || undefined;
 
   if (!globalDbRef.__kyselyDbInstance__) {
     if (databaseUrl) {

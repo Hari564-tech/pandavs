@@ -48,7 +48,9 @@ import {
 } from "./preview";
 
 // Kick (and share) PGLite bootstrap as soon as the auth server module loads.
-void ensureDbReady();
+if (!process.env.NODE_TEST_CONTEXT) {
+  void ensureDbReady();
+}
 
 /**
  * Preview secret must outlive module reloads: PGLite (and its session rows) is
@@ -93,19 +95,29 @@ export const authConfigured =
 // the broker's preview client accepts.
 const renderExternalUrl = env("RENDER_EXTERNAL_URL");
 const renderExternalHost = env("RENDER_EXTERNAL_HOSTNAME");
+const appUrl = env("APP_URL");
+const vercelHosts = [
+  env("VERCEL_URL"),
+  env("VERCEL_BRANCH_URL"),
+  env("VERCEL_PROJECT_PRODUCTION_URL"),
+].filter((h): h is string => Boolean(h));
 
 const explicitBaseURL =
   env("BETTER_AUTH_URL") ||
+  appUrl ||
   renderExternalUrl ||
-  (renderExternalHost ? `https://${renderExternalHost}` : undefined);
+  (renderExternalHost ? `https://${renderExternalHost}` : undefined) ||
+  (vercelHosts[0] ? `https://${vercelHosts[0]}` : undefined);
 
 // Explicit `string[]` (not a readonly tuple) — Better Auth's DynamicBaseURLConfig
 // requires a mutable `allowedHosts: string[]`.
+const deploymentHosts: string[] = [
+  ...(renderExternalHost ? [renderExternalHost] : []),
+  ...vercelHosts,
+];
 const previewAllowedHosts: string[] = [
   ...PREVIEW_ALLOWED_HOSTS,
-  "*.onrender.com",
-  "*.vercel.app",
-  ...(renderExternalHost ? [renderExternalHost] : []),
+  ...deploymentHosts,
 ];
 // Local `npm run dev` (port 8080 contract). Browsers may send Origin as any of
 // these for the same server — trusting only `localhost` rejects `127.0.0.1` and
@@ -126,33 +138,30 @@ const baseURL = explicitBaseURL ?? {
   // `auto` → trust both http:// and https:// expansions of allowedHosts
   // (preview is https; local dev is http).
   protocol: "auto" as const,
-  fallback: renderExternalUrl || "https://pandavs-1.onrender.com",
+  fallback: "http://localhost:8080",
 };
 
 // Origins Better Auth accepts on credentialed POSTs (sign-up/sign-in, etc.).
-// Missing entries here surface as FORBIDDEN "Invalid origin".
+// Scoped strictly to THIS deployment's configured hosts + sandbox preview + loopback
+// (never wildcard `*.vercel.app` or `*.onrender.com` across unrelated tenants).
 const trustedOrigins: string[] = Array.from(
   new Set([
     ...(explicitBaseURL ? [explicitBaseURL] : []),
+    ...(appUrl ? [appUrl] : []),
     ...(renderExternalUrl ? [renderExternalUrl] : []),
-    ...(renderExternalHost ? [`https://${renderExternalHost}`, `http://${renderExternalHost}`] : []),
-    "https://pandavs-1.onrender.com",
-    "http://pandavs-1.onrender.com",
-    ...previewAllowedHosts,
-    ...previewAllowedHosts.flatMap((host) => [`https://${host}`, `http://${host}`]),
+    ...deploymentHosts.flatMap((host) => [`https://${host}`, `http://${host}`]),
+    ...PREVIEW_ALLOWED_HOSTS.flatMap((host) => [`https://${host}`, `http://${host}`]),
     ...LOCAL_DEV_ORIGINS,
   ]),
 );
 
-let rawDbUrl =
-  env("DATABASE_URL") ||
-  "postgresql://postgres.zvcebipompkisahakzpw:a6MbMsdpOgxTnCIW@aws-0-ap-southeast-2.pooler.supabase.com:5432/postgres";
-if (rawDbUrl.includes("db.zvcebipompkisahakzpw.supabase.co")) {
-  rawDbUrl = rawDbUrl
-    .replace("db.zvcebipompkisahakzpw.supabase.co:5432", "aws-0-ap-southeast-2.pooler.supabase.com:5432")
-    .replace("://postgres:", "://postgres.zvcebipompkisahakzpw:");
+const databaseUrl = env("DATABASE_URL");
+if (databaseUrl && !env("BETTER_AUTH_SECRET")) {
+  console.warn(
+    "[auth] DATABASE_URL is set without BETTER_AUTH_SECRET — using an ephemeral per-process secret. " +
+      "Set BETTER_AUTH_SECRET in your production environment so sessions persist across serverless instances.",
+  );
 }
-const databaseUrl = rawDbUrl;
 
 
 // Static broker OAuth endpoints (skip OIDC discovery on every sign-in / callback).
@@ -215,10 +224,7 @@ const grokOAuthPlugin = authConfigured
 
 export const auth = betterAuth({
   baseURL,
-  secret:
-    env("BETTER_AUTH_SECRET") ||
-    previewAuthSecret() ||
-    "rvit_teamhub_auth_secret_render_production_secure_key_2026",
+  secret: env("BETTER_AUTH_SECRET") ?? previewAuthSecret(),
   database,
 
   // CSRF / origin check for credentialed auth POSTs (email sign-up/sign-in, …).

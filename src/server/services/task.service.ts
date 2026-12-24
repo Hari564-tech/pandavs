@@ -3,6 +3,7 @@ import { NotificationRepository } from "@/server/repositories/notification.repo"
 import { ActivityRepository } from "@/server/repositories/activity.repo";
 import { AuditRepository } from "@/server/repositories/audit.repo";
 import { getAuthContext, requireCanManageTask, requireCanUpdateTask } from "@/server/policies/rbac";
+import { CreateTaskSchema, ToggleSubtaskSchema, UpdateTaskStatusSchema } from "@/server/schemas";
 import type { TaskPriorityType, TaskStatusType } from "@/server/db/types";
 
 export const TaskService = {
@@ -38,26 +39,27 @@ export const TaskService = {
       subtasks?: { title: string; done?: boolean }[];
     },
   ) {
+    const parsed = CreateTaskSchema.parse(data);
     const ctx = await getAuthContext(callerUserId);
-    await requireCanManageTask(ctx, data.projectId);
+    await requireCanManageTask(ctx, parsed.projectId);
 
     const id = `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const task = await TaskRepository.create({
       id,
-      code: data.code,
-      title: data.title,
-      project_id: data.projectId,
-      assignee_id: data.assigneeId,
+      code: parsed.code,
+      title: parsed.title,
+      project_id: parsed.projectId,
+      assignee_id: parsed.assigneeId,
       assigner_id: callerUserId,
-      priority: data.priority,
-      status: data.status ?? "todo",
-      progress: data.progress ?? 0,
-      due_at: data.dueAt,
-      due_label: data.dueLabel,
-      branch: data.branch,
-      blocker: data.blocker,
-      pages: data.pages,
-      subtasks: data.subtasks,
+      priority: parsed.priority,
+      status: parsed.status ?? "todo",
+      progress: parsed.progress ?? 0,
+      due_at: parsed.dueAt,
+      due_label: parsed.dueLabel,
+      branch: parsed.branch,
+      blocker: parsed.blocker,
+      pages: parsed.pages,
+      subtasks: parsed.subtasks,
     });
 
     // Notify assignee
@@ -99,10 +101,11 @@ export const TaskService = {
     progress?: number,
     blocker?: string | null,
   ) {
+    const parsed = UpdateTaskStatusSchema.parse({ taskId, status, progress, blocker });
     const ctx = await getAuthContext(callerUserId);
-    await requireCanUpdateTask(ctx, taskId);
+    await requireCanUpdateTask(ctx, parsed.taskId);
 
-    const updated = await TaskRepository.updateStatus(taskId, status, progress, blocker);
+    const updated = await TaskRepository.updateStatus(parsed.taskId, parsed.status, parsed.progress, parsed.blocker);
 
     if (status === "blocked" && blocker) {
       await ActivityRepository.create({
@@ -140,8 +143,9 @@ export const TaskService = {
   },
 
   async toggleSubtask(callerUserId: string, taskId: string, subtaskId: string, done: boolean) {
+    const parsed = ToggleSubtaskSchema.parse({ taskId, subtaskId, done });
     const ctx = await getAuthContext(callerUserId);
-    await requireCanUpdateTask(ctx, taskId);
-    return TaskRepository.toggleSubtask(taskId, subtaskId, done);
+    await requireCanUpdateTask(ctx, parsed.taskId);
+    return TaskRepository.toggleSubtask(parsed.taskId, parsed.subtaskId, parsed.done);
   },
 };

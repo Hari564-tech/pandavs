@@ -1,5 +1,5 @@
-import { getDb } from "@/server/db/kysely";
-import type { RoleType, UserSettingsTable } from "@/server/db/types";
+import { getDb } from "../db/kysely.ts";
+import type { RoleType, UserSettingsTable } from "../db/types.ts";
 
 export const UserRepository = {
   async findById(userId: string) {

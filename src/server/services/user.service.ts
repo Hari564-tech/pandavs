@@ -4,6 +4,14 @@ import { ActivityRepository } from "@/server/repositories/activity.repo";
 import { getAuthContext, requireUserAdmin } from "@/server/policies/rbac";
 import { StorageService } from "@/server/storage/supabase-storage";
 import { ForbiddenError, ConflictError, NotFoundError } from "@/server/errors";
+import {
+  CreateUserSchema,
+  PresignAvatarSchema,
+  ResetUserPasswordSchema,
+  UpdateProfileRoleSchema,
+  UpdateProfileSchema,
+  UpdateUserSettingsSchema,
+} from "@/server/schemas";
 import { hashPassword } from "better-auth/crypto";
 import { randomUUID } from "node:crypto";
 import type { RoleType, UserSettingsTable } from "@/server/db/types";
@@ -49,7 +57,8 @@ export const UserService = {
       requireUserAdmin(ctx);
     }
 
-    const updated = await UserRepository.updateProfile(targetUserId, data);
+    const validated = UpdateProfileSchema.parse(data);
+    const updated = await UserRepository.updateProfile(targetUserId, validated);
     if (!updated) throw new NotFoundError("User profile");
 
     await AuditRepository.log({
@@ -72,11 +81,12 @@ export const UserService = {
       fileName: string;
     },
   ) {
+    const parsed = PresignAvatarSchema.parse(data);
     return StorageService.createSignedAvatarUploadUrl({
       userId,
-      filename: data.fileName,
-      mimeType: data.mimeType,
-      sizeBytes: data.sizeBytes,
+      filename: parsed.fileName,
+      mimeType: parsed.mimeType,
+      sizeBytes: parsed.sizeBytes,
     });
   },
 
@@ -141,18 +151,19 @@ export const UserService = {
     const ctx = await getAuthContext(callerUserId);
     requireUserAdmin(ctx);
 
-    const existing = await UserRepository.findByEmail(data.email.trim().toLowerCase());
+    const validated = CreateUserSchema.parse(data);
+    const existing = await UserRepository.findByEmail(validated.email.trim().toLowerCase());
     if (existing) {
       throw new ConflictError("A user with this email address already exists.");
     }
 
-    const passwordHash = await hashPassword(data.password);
+    const passwordHash = await hashPassword(validated.password);
     const id = `u_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
 
     const profile = await UserRepository.createUserWithAccountAndProfile({
-      ...data,
+      ...validated,
       id,
-      email: data.email.trim().toLowerCase(),
+      email: validated.email.trim().toLowerCase(),
       passwordHash,
     });
 
@@ -195,11 +206,12 @@ export const UserService = {
     const ctx = await getAuthContext(callerUserId);
     requireUserAdmin(ctx);
 
-    const target = await UserRepository.findById(targetUserId);
+    const parsed = ResetUserPasswordSchema.parse({ userId: targetUserId, newPassword: newPass });
+    const target = await UserRepository.findById(parsed.userId);
     if (!target) throw new NotFoundError("User");
 
-    const passwordHash = await hashPassword(newPass);
-    await UserRepository.resetPassword(targetUserId, passwordHash);
+    const passwordHash = await hashPassword(parsed.newPassword);
+    await UserRepository.resetPassword(parsed.userId, passwordHash);
 
     await AuditRepository.log({
       id: `audit-${Date.now()}`,
@@ -239,7 +251,8 @@ export const UserService = {
     const ctx = await getAuthContext(callerUserId);
     requireUserAdmin(ctx);
 
-    const updated = await UserRepository.updateRole(targetUserId, newRole);
+    const parsed = UpdateProfileRoleSchema.parse({ userId: targetUserId, role: newRole });
+    const updated = await UserRepository.updateRole(parsed.userId, parsed.role);
 
     await AuditRepository.log({
       id: `audit-${Date.now()}`,
@@ -261,6 +274,7 @@ export const UserService = {
   },
 
   async updateSettings(userId: string, settings: Partial<UserSettingsTable>) {
-    return UserRepository.upsertSettings(userId, settings);
+    const validated = UpdateUserSettingsSchema.parse(settings);
+    return UserRepository.upsertSettings(userId, validated);
   },
 };

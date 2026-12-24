@@ -20,9 +20,9 @@
  * `process.env`, which is why the merge has to happen before Vite starts.
  */
 import { spawn } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { constants as osConstants } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const APP_ENV_REL_PATH = ".grok/app-env.json";
@@ -104,18 +104,43 @@ export function isMainModule(moduleUrl) {
   }
 }
 
+function quoteWinArg(arg) {
+  if (!arg) return '""';
+  if (!/[ \t"]/g.test(arg)) return arg;
+  return `"${arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, "$1$1")}"`;
+}
+
 function main(argv) {
   const [command, ...args] = argv;
   if (!command) {
     console.error("usage: node scripts/with-app-env.mjs <command> [args…]");
     process.exit(2);
   }
-  const env = mergeAppEnv(readAppEnv(projectRoot()), process.env);
-  const child = spawn(command, args, {
-    stdio: "inherit",
-    env,
-    shell: process.platform === "win32",
-  });
+  const root = projectRoot();
+  const env = mergeAppEnv(readAppEnv(root), process.env);
+  const binDir = join(root, "node_modules", ".bin");
+  const pathKey = Object.keys(env).find((k) => k.toLowerCase() === "path") ?? "PATH";
+  env[pathKey] = env[pathKey] ? `${binDir}${delimiter}${env[pathKey]}` : binDir;
+
+  let spawnCmd = command;
+  let spawnArgs = args;
+  let spawnOpts = { stdio: "inherit", env };
+
+  if (process.platform === "win32" && !/\.(exe|com)$/i.test(command)) {
+    const localCmdShim = join(binDir, `${command}.cmd`);
+    const target = /\.(cmd|bat)$/i.test(command)
+      ? command
+      : existsSync(localCmdShim)
+        ? localCmdShim
+        : command;
+    const comSpec = process.env.ComSpec || "cmd.exe";
+    const cmdLine = [target, ...args].map(quoteWinArg).join(" ");
+    spawnCmd = comSpec;
+    spawnArgs = ["/d", "/s", "/c", `"${cmdLine}"`];
+    spawnOpts = { stdio: "inherit", env, windowsVerbatimArguments: true };
+  }
+
+  const child = spawn(spawnCmd, spawnArgs, spawnOpts);
   // The dev server is long-running and is stopped by signalling this wrapper.
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
     process.on(signal, () => child.kill(signal));

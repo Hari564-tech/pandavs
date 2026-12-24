@@ -20,7 +20,7 @@ services:
       - key: RESEND_API_KEY
         sync: false
       - key: SUPABASE_URL
-        value: https://zvcebipompkisahakzpw.supabase.co
+        sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
       - key: BETTER_AUTH_SECRET

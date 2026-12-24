@@ -1,5 +1,5 @@
-import { getDb } from "@/server/db/kysely";
-import type { ActivityKindType } from "@/server/db/types";
+import { getDb } from "../db/kysely.ts";
+import type { ActivityKindType } from "../db/types.ts";
 
 export const ActivityRepository = {
   async listRecent(limit = 15) {

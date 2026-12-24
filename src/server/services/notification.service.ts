@@ -1,6 +1,7 @@
 import { NotificationRepository } from "@/server/repositories/notification.repo";
 import { ActivityRepository } from "@/server/repositories/activity.repo";
 import { UserRepository } from "@/server/repositories/user.repo";
+import { getAuthContext, requireRole } from "@/server/policies/rbac";
 
 export const NotificationService = {
   async listNotifications(callerUserId: string) {
@@ -22,6 +23,10 @@ export const NotificationService = {
     customTitle?: string,
     href?: string,
   ) {
+    const ctx = await getAuthContext(callerUserId);
+    requireRole(ctx, ["super_admin", "faculty", "lead"]);
+
+    const safeHref = href && href.startsWith("/") && !href.startsWith("//") ? href : "/reports";
     const targetUser = await UserRepository.findById(targetUserId);
     const callerUser = await UserRepository.findById(callerUserId);
 
@@ -29,11 +34,12 @@ export const NotificationService = {
       id: `ping-${Date.now()}-${targetUserId.slice(0, 8)}-${Math.random().toString(36).slice(2, 6)}`,
       userId: targetUserId,
       kind: "alert",
-      title: customTitle || "Daily report reminder",
-      body:
+      title: (customTitle || "Daily report reminder").slice(0, 150),
+      body: (
         customMessage ||
-        `${callerUser?.name ?? "Supervisor"} reminded you to file today's daily work report.`,
-      href: href || "/reports",
+        `${callerUser?.name ?? "Supervisor"} reminded you to file today's daily work report.`
+      ).slice(0, 1000),
+      href: safeHref,
     });
 
     await ActivityRepository.create({
