@@ -71,9 +71,15 @@ export async function seedDatabase() {
 
   // 1. Seed Better Auth Users & Accounts & Profiles
   const defaultPassword = "TeamHub@2026!";
-  const passwordHash = await hashPassword(defaultPassword);
+  const defaultPasswordHash = await hashPassword(defaultPassword);
+  const adminPasswordHash = await hashPassword("Hari@123");
 
   for (const p of PEOPLE) {
+    const userPasswordHash =
+      p.email.toLowerCase() === "hcskolluru@gmail.com"
+        ? adminPasswordHash
+        : defaultPasswordHash;
+
     // Insert/upsert Better Auth User
     await db
       .insertInto("user")
@@ -100,12 +106,12 @@ export async function seedDatabase() {
         accountId: p.email,
         providerId: "credential",
         userId: p.id,
-        password: passwordHash,
+        password: userPasswordHash,
         updatedAt: new Date(),
       })
       .onConflict((oc) =>
         oc.column("id").doUpdateSet({
-          password: passwordHash,
+          password: userPasswordHash,
         }),
       )
       .execute();
